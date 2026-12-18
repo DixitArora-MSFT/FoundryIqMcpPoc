@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+config.json
+.env
+.env.*
+*.pyc
+*.pem
+*.pfx
+deployment.json
+verification.json
+native-verification.json
+observability-probe.json
+monitoring-verification.json

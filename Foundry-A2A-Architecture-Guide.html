@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Foundry A2A - Architecture and Setup Guide</title>
+  <style>
+    :root { color-scheme: light; --ink:#192b49; --muted:#52617a; --purple:#6439ae; --border:#d9e1ed; --paper:#ffffff; --bg:#f4f6fb; }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.65 "Segoe UI",Arial,sans-serif; }
+    header { background:#23183c; color:white; padding:48px max(24px,calc((100vw - 1200px)/2)); }
+    h1 { font-size:clamp(28px,4vw,43px); line-height:1.2; margin:0 0 18px; }
+    header p { max-width:1000px; color:#e4ddf2; margin:8px 0; }
+    .badge { display:inline-block; padding:4px 12px; border:1px solid #85739f; border-radius:20px; font-size:14px; margin:0 8px 10px 0; }
+    main { max-width:1250px; margin:26px auto; padding:0 22px 45px; }
+    section,nav { background:var(--paper); border:1px solid var(--border); border-radius:14px; padding:27px 30px; margin:20px 0; scroll-margin-top:20px; }
+    h2 { font-size:26px; line-height:1.3; margin:0 0 18px; }
+    h3 { font-size:20px; margin:27px 0 10px; }
+    p { margin:10px 0; }
+    a { color:#58309d; text-underline-offset:3px; overflow-wrap:anywhere; }
+    nav { display:flex; flex-wrap:wrap; gap:9px 23px; padding:18px 26px; }
+    nav a { font-weight:600; }
+    .lead { font-size:19px; }
+    .callout { border-left:5px solid var(--purple); background:#f3eefb; padding:15px 19px; margin:18px 0; border-radius:0 8px 8px 0; }
+    .note { border-left:5px solid #247a8b; background:#edf7f8; padding:15px 19px; margin:18px 0; }
+    .muted,figcaption { color:var(--muted); font-size:14px; }
+    table { width:100%; border-collapse:collapse; margin:16px 0; }
+    th,td { text-align:left; vertical-align:top; border:1px solid var(--border); padding:11px 14px; overflow-wrap:anywhere; }
+    th { background:#f0edf7; }
+    code { font:14px/1.65 Consolas,"Courier New",monospace; overflow-wrap:anywhere; }
+    :not(pre)>code { background:#f0edf7; padding:2px 5px; border-radius:4px; }
+    pre { background:#152338; color:#e5edf8; padding:19px 21px; border-radius:9px; white-space:pre; overflow:auto; tab-size:4; }
+    pre code { overflow-wrap:normal; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:17px; }
+    .card { padding:18px 20px; border:1px solid var(--border); border-radius:10px; }
+    .card h3 { margin-top:0; }
+    .diagram { overflow-x:auto; background:#f5f7fb; border:1px solid var(--border); border-radius:10px; }
+    .diagram svg { width:100%; min-width:1050px; height:auto; display:block; }
+    figure { margin:16px 0; }
+    figcaption { margin-top:9px; }
+    ol,ul { padding-left:25px; }
+    li { margin:8px 0; }
+    details { border:1px solid var(--border); padding:13px 17px; margin:12px 0; border-radius:8px; }
+    summary { cursor:pointer; font-weight:650; }
+    footer { color:var(--muted); padding:12px 0; font-size:14px; }
+    @media (max-width:640px) { section { padding:21px 17px; } main { padding:0 10px 25px; } th,td { padding:8px; } }
+    @media print {
+      body { background:white; font-size:11pt; } header { padding:20px; color:black; background:white; } header p { color:#333; }
+      main { max-width:none; padding:0; } nav { display:none; } section { border:none; padding:12px 0; margin:12px 0; }
+      h2,h3 { break-after:avoid; } tr,pre,.callout,.card { break-inside:avoid; } pre { white-space:pre-wrap; overflow-wrap:anywhere; color:black; background:#f1f1f1; }
+      .diagram { overflow:visible; } .diagram svg { min-width:0; } details { display:block; } .badge { color:black; border-color:#aaa; }
+      a { color:#333; } .grid { display:block; } .card { margin:10px 0; }
+    }
+  </style>
+</head>
+<body>
+<header>
+  <span class="badge">Architecture + setup + customer demonstration</span>
+  <span class="badge">Configuration verified: 22 November 2026</span>
+  <h1>Native Foundry A2A:<br>One Parent, Two Child Agents</h1>
+  <p class="lead">The Parent chooses its specialists dynamically. Microsoft Foundry executes the child calls through their A2A endpoints.</p>
+  <p>A standalone reference for the existing POC and for rebuilding the same pattern. All diagrams and styles are embedded: no internet connection, JavaScript library, or local server is needed to read this file. External documentation links require internet access.</p>
+</header>
+<main>
+  <nav aria-label="Guide contents">
+    <a href="#overview">1. Core idea</a><a href="#architecture">2. Architecture</a><a href="#concepts">3. Key concepts</a>
+    <a href="#setup">4. Setup from scratch</a><a href="#code">5. Our code</a><a href="#proof">6. Customer proof</a>
+    <a href="#troubleshooting">7. Troubleshooting</a><a href="#reference">8. Future reference</a>
+  </nav>
+
+  <section id="overview">
+    <h2>1. The core idea</h2>
+    <div class="callout"><strong>The child does not expose itself.</strong> You configure its agent card and enable incoming A2A. Foundry hosts the A2A endpoint and serves the card. <strong>No separate A2A web server is required.</strong></div>
+    <div class="grid">
+      <div class="card"><h3>One-time configuration</h3><p>Create agents, enable A2A, describe capabilities, grant RBAC, attach tools, and save Parent's instructions. SDK or REST calls can perform this setup.</p></div>
+      <div class="card"><h3>Each user request</h3><p>The client calls Parent only. Parent selects a child when needed; Foundry authenticates and executes that A2A call. Results return to Parent for the next decision or final answer.</p></div>
+      <div class="card"><h3>What does not keep running?</h3><p><code>deploy.py</code> is a configuration script, not a deployed runtime. It can stop after setup. Our console is an optional client, not the orchestrator.</p></div>
+    </div>
+    <p><strong>Current implementation:</strong> native A2A tools on a Foundry prompt agent. This is not the earlier client-side function-calling implementation, not a fixed sequential workflow, and not the classic Connected Agents API.</p>
+  </section>
+
+  <section id="architecture">
+    <h2>2. Runtime architecture</h2>
+    <figure>
+      <div class="diagram">
+        <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="725" viewBox="0 0 1600 725" role="img" aria-labelledby="diagram-title diagram-description">
+          <title id="diagram-title">Dynamic Parent to Researcher and Summarizer through Foundry-hosted A2A endpoints</title>
+          <desc id="diagram-description">Client sends a question to Parent. Foundry executes the child agent selected by Parent through authenticated A2A tools. Researcher retrieves from Foundry IQ backed by Azure AI Search and public AWS Knowledge and DeepWiki MCP sources. Parent passes findings to Summarizer when needed. Both children have A2A endpoints and agent cards. Parent has a unique Entra agent identity and child-scoped Foundry Agent Consumer RBAC.</desc>
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#52617a"/></marker>
+            <style>
+              .svgt { font-family:'Segoe UI',Arial,sans-serif; fill:#182b49; }
+              .svgtitle { font-size:30px;font-weight:700; }
+              .svgh { font-size:20px;font-weight:700; }
+              .svgb { font-size:16px; }
+              .svgs { font-size:14px;fill:#52617a; }
+              .svgm { font-family:Consolas,monospace;font-size:11px; }
+              .duplex { fill:none;stroke:#52617a;stroke-width:2;marker-start:url(#arrow);marker-end:url(#arrow); }
+            </style>
+          </defs>
+          <rect width="1600" height="725" fill="#f5f7fb"/>
+          <text x="40" y="49" class="svgt svgtitle">Native Foundry A2A: Dynamic Parent and Two Child Agents</text>
+          <text x="40" y="80" class="svgt svgb">Foundry executes the calls. The client sends a request only to Parent; it never invokes the children.</text>
+          <rect x="30" y="105" width="1540" height="600" rx="18" fill="white" stroke="#d7dfeb"/>
+          <text x="55" y="142" class="svgt svgh">Runtime: model-driven delegation, executed inside Foundry</text>
+          <rect x="285" y="164" width="820" height="380" rx="16" fill="#f1edfc" stroke="#b6a2e3" stroke-width="2"/>
+          <text x="307" y="193" class="svgt svgh">Microsoft Foundry Agent Service</text>
+          <text x="307" y="216" class="svgt svgs">Service-managed prompt agents and native A2A 1.0 tools</text>
+          <rect x="55" y="286" width="175" height="105" rx="12" fill="#edf4ff" stroke="#90b3e3"/>
+          <text x="142" y="320" class="svgt svgh" text-anchor="middle">User / client</text>
+          <text x="142" y="347" class="svgt svgb" text-anchor="middle">Foundry Playground</text>
+          <text x="142" y="371" class="svgt svgs" text-anchor="middle">or thin console client</text>
+          <path class="duplex" d="M 235 338 H 315"/>
+          <text x="243" y="322" class="svgt svgs">Question</text><text x="245" y="363" class="svgt svgs">Answer</text>
+          <rect x="320" y="265" width="230" height="160" rx="12" fill="#6439ae"/>
+          <text x="435" y="300" text-anchor="middle" style="font:700 23px 'Segoe UI',Arial,sans-serif;fill:white">Parent Coordinator</text>
+          <text x="435" y="327" text-anchor="middle" style="font:16px 'Segoe UI',Arial,sans-serif;fill:white">Selects children at runtime</text>
+          <text x="338" y="356" style="font:14px 'Segoe UI',Arial,sans-serif;fill:#eee6ff">Basis: intent + instructions +</text>
+          <text x="338" y="378" style="font:14px 'Segoe UI',Arial,sans-serif;fill:#eee6ff">tool/card descriptions + findings</text>
+          <text x="338" y="405" style="font:14px 'Segoe UI',Arial,sans-serif;fill:white">No fixed keyword-routing script</text>
+          <rect x="710" y="235" width="370" height="130" rx="12" fill="white" stroke="#9676cc" stroke-width="2"/>
+          <text x="728" y="265" class="svgt svgh">Researcher</text>
+          <text x="728" y="289" class="svgt svgb">Grounded facts through Foundry IQ</text>
+          <text x="728" y="312" class="svgt svgm">.../agents/poc-researcher/endpoint/protocols/a2a</text>
+          <text x="728" y="335" class="svgt svgs">Agent card: capabilities + research skill</text>
+          <text x="728" y="352" class="svgt svgm">A2A endpoint + /agentCard/v1.0</text>
+          <rect x="710" y="390" width="370" height="130" rx="12" fill="white" stroke="#9676cc" stroke-width="2"/>
+          <text x="728" y="420" class="svgt svgh">Summarizer</text>
+          <text x="728" y="444" class="svgt svgb">Simplifies supplied text or research findings</text>
+          <text x="728" y="467" class="svgt svgm">.../agents/poc-summarizer/endpoint/protocols/a2a</text>
+          <text x="728" y="490" class="svgt svgs">Agent card: capabilities + summary skill</text>
+          <text x="728" y="507" class="svgt svgm">A2A endpoint + /agentCard/v1.0</text>
+          <path class="duplex" d="M 555 300 H 705"/>
+          <text x="630" y="257" class="svgt svgs" text-anchor="middle">Needs external facts</text>
+          <text x="630" y="279" class="svgt svgs" text-anchor="middle">A2A request / findings</text>
+          <path class="duplex" d="M 555 385 H 622 V 455 H 705"/>
+          <text x="626" y="483" class="svgt svgs" text-anchor="middle">Needs simplification</text>
+          <text x="626" y="504" class="svgt svgs" text-anchor="middle">A2A input / summary</text>
+          <rect x="1170" y="235" width="365" height="130" rx="12" fill="#e9f6f7" stroke="#6aafb5" stroke-width="2"/>
+          <text x="1190" y="268" class="svgt svgh">Foundry IQ knowledge base</text>
+          <text x="1190" y="294" class="svgt svgb">Powered by Azure AI Search</text>
+          <text x="1190" y="320" class="svgt svgs">public-mcp-knowledge</text>
+          <text x="1190" y="344" class="svgt svgs">Project managed identity connection</text>
+          <path class="duplex" d="M 1085 300 H 1165"/><text x="1125" y="284" class="svgt svgs" text-anchor="middle">MCP</text>
+          <rect x="1170" y="426" width="170" height="94" rx="12" fill="#fff6e6" stroke="#d8af64"/>
+          <text x="1255" y="458" class="svgt svgh" text-anchor="middle">AWS Knowledge</text>
+          <text x="1255" y="484" class="svgt svgs" text-anchor="middle">Public MCP source</text>
+          <rect x="1365" y="426" width="170" height="94" rx="12" fill="#fff6e6" stroke="#d8af64"/>
+          <text x="1450" y="458" class="svgt svgh" text-anchor="middle">DeepWiki</text>
+          <text x="1450" y="484" class="svgt svgs" text-anchor="middle">Public MCP source</text>
+          <path class="duplex" d="M 1255 370 V 421"/><path class="duplex" d="M 1450 370 V 421"/>
+          <rect x="1202" y="383" width="300" height="26" rx="5" fill="white"/>
+          <text x="1352" y="402" class="svgt svgs" text-anchor="middle">Retrieve from relevant source(s)</text>
+          <rect x="55" y="565" width="1480" height="115" rx="12" fill="#eef5fc" stroke="#c6d9eb"/>
+          <text x="75" y="592" class="svgt svgb"><tspan font-weight="700">Authentication:</tspan> Foundry uses Parent's agent identity to obtain an Entra token for https://ai.azure.com.</text>
+          <text x="75" y="620" class="svgt svgb"><tspan font-weight="700">Authorization:</tspan> Parent's identity has Foundry Agent Consumer permission scoped to each child agent.</text>
+          <text x="75" y="648" class="svgt svgb"><tspan font-weight="700">Dynamic routes:</tspan> greeting = Parent only; supplied text = Summarizer; detailed research = Researcher, then Summarizer.</text>
+        </svg>
+      </div>
+      <figcaption>Arrows show requests and returned results. Researcher and Summarizer do not call each other. Parent passes the retrieved findings to Summarizer when required. Not every question invokes both children or both public sources.</figcaption>
+    </figure>
+    <table>
+      <thead><tr><th>User intent</th><th>Expected route under our instructions</th><th>Reason</th></tr></thead>
+      <tbody>
+        <tr><td>A greeting</td><td>Parent only</td><td>No research or condensation is needed.</td></tr>
+        <tr><td>Turn supplied incident notes into a leadership update</td><td>Parent &rarr; Summarizer &rarr; Parent</td><td>The necessary information is already supplied.</td></tr>
+        <tr><td>External AWS or public-repository facts</td><td>Parent &rarr; Researcher &rarr; Parent</td><td>Grounded external evidence is needed.</td></tr>
+        <tr><td>A detailed question needing research and practical recommendations</td><td>Parent &rarr; Researcher &rarr; Parent &rarr; Summarizer &rarr; Parent</td><td>Research first; simplify the findings afterwards.</td></tr>
+      </tbody>
+    </table>
+    <p>These are model-driven decisions guided by instructions, not a deterministic routing guarantee. The exact calls must be verified from service evidence for the request being demonstrated.</p>
+    <div class="note"><strong>Network boundary of this POC:</strong> Foundry and Azure AI Search use public service endpoints with Entra-based authentication and authorization. VNet/private endpoints are <strong>not deployed</strong> in this POC. Do not present this diagram as a private-network enterprise deployment.</div>
+  </section>
+
+  <section id="concepts">
+    <h2>3. What each configuration item means</h2>
+    <table>
+      <thead><tr><th>Item</th><th>Simple explanation</th><th>What it does not do</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Child agent</strong></td><td>A saved Foundry agent with a model, instructions and tools.</td><td>It does not create its own web server.</td></tr>
+        <tr><td><strong>A2A endpoint</strong></td><td>A Foundry-hosted address that accepts authorized agent-to-agent requests.</td><td>Enabling an endpoint does not grant every caller access.</td></tr>
+        <tr><td><strong>Agent card</strong></td><td>A machine-readable description of the child's capabilities and skills, served by Foundry.</td><td>Descriptions do not implement capabilities. The child's actual instructions and tools must provide them.</td></tr>
+        <tr><td><strong>A2A connection</strong></td><td>A project configuration that stores the target endpoint and authentication settings.</td><td>Creating a connection does not itself grant Azure RBAC permissions.</td></tr>
+        <tr><td><strong>Parent's A2A tool</strong></td><td>An entry in Parent's agent definition referencing a connection. Foundry executes it server-side.</td><td>It is not a client-side function callback.</td></tr>
+        <tr><td><strong>Agent identity</strong></td><td>The unique Entra identity Foundry provisions for an agent. It identifies Parent during downstream calls.</td><td>It starts without downstream resource permissions. Do not confuse it with the blueprint or project managed identity.</td></tr>
+        <tr><td><strong>Audience</strong></td><td>The service for which an authentication token is intended: <code>https://ai.azure.com</code> for this Foundry A2A integration.</td><td>It is not the child's endpoint URL. Our portal's Connect from Foundry flow populated it without showing an audience field.</td></tr>
+        <tr><td><strong>RBAC</strong></td><td>Authorization: Parent's identity may invoke the specified child.</td><td>Authentication alone does not grant permission.</td></tr>
+      </tbody>
+    </table>
+    <div class="callout"><strong>Three separate operations:</strong> (1) enable the child's incoming A2A endpoint and card; (2) create/attach Parent's A2A connection; (3) grant Parent's identity permission on the child. The portal's <em>Connect the A2A Tool</em> dialog performs the connection step, not all three steps.</div>
+  </section>
+
+  <section id="setup">
+    <h2>4. Setup from the beginning</h2>
+    <p><strong>Prerequisites:</strong> a Foundry project, a supported deployed model, permission to create/edit agents and project connections, and permission to assign Azure roles. An Azure Owner or Role Based Access Control Administrator can assign roles within their authorized scope.</p>
+    <p>Examples below use placeholder resource values. Review and replace them before running. These are configuration operations; do not rerun them merely to demonstrate the already-configured POC.</p>
+
+    <h3>Step 1 - Create three ordinary prompt agents</h3>
+    <p>In the Foundry portal, create and save <code>poc-parent</code>, <code>poc-researcher</code>, and <code>poc-summarizer</code>. Configure their model deployments.</p>
+    <ul>
+      <li><strong>Researcher:</strong> connect Foundry IQ knowledge; instruct it to retrieve evidence and preserve source references.</li>
+      <li><strong>Summarizer:</strong> instruct it to simplify only supplied material, preserve citations, and not perform external research.</li>
+      <li><strong>Parent:</strong> give it the routing instructions described in step 5.</li>
+    </ul>
+    <p>Foundry automatically provisions the agents' identities. You do not create an identity manually for Parent.</p>
+
+    <h3>Step 2 - Enable incoming A2A and agent cards on both children</h3>
+    <p><strong>As of this guide's verification date, enabling incoming A2A is an SDK/REST operation, not a portal switch.</strong> Adding a connection to Parent is a different operation. Use this example after creating the agents:</p>
+    <pre><code>python -m pip install "azure-ai-projects&gt;=2.5.0,&lt;3" azure-identity
+az login</code></pre>
+    <p>Save and run the following Python setup code with your project's actual endpoint:</p>
+    <pre><code>from azure.ai.projects import AIProjectClient
+from azure.ai.projects.models import (
+    A2AProtocolConfiguration,
+    AgentCard,
+    AgentCardSkill,
+    AgentEndpointConfig,
+    ProtocolConfiguration,
+    ResponsesProtocolConfiguration,
+)
+from azure.identity import AzureCliCredential
+
+PROJECT_ENDPOINT = (
+    "https://&lt;account&gt;.services.ai.azure.com/api/projects/&lt;project&gt;"
+)
+
+capabilities = {
+    "poc-researcher": (
+        "Retrieve grounded AWS guidance and public GitHub repository "
+        "documentation through Foundry IQ, using AWS Knowledge and DeepWiki. "
+        "Return findings with source references."
+    ),
+    "poc-summarizer": (
+        "Turn supplied text or research findings into a concise, plain-English "
+        "answer while preserving source references and caveats. "
+        "Do not perform external research."
+    ),
+}
+
+with AIProjectClient(
+    endpoint=PROJECT_ENDPOINT,
+    credential=AzureCliCredential(),
+) as project:
+    for name, description in capabilities.items():
+        child = project.agents.get(name)
+        protocols = (
+            child.agent_endpoint.protocol_configuration
+            if child.agent_endpoint else None
+        ) or ProtocolConfiguration()
+        protocols.responses = ResponsesProtocolConfiguration()
+        protocols.a2a = A2AProtocolConfiguration()
+
+        project.agents.update_details(
+            agent_name=name,
+            agent_card=AgentCard(
+                version="1.0",
+                description=description,
+                skills=[AgentCardSkill(
+                    id=name + "-skill",
+                    name=name,
+                    description=description,
+                )],
+            ),
+            agent_endpoint=AgentEndpointConfig(
+                protocol_configuration=protocols,
+            ),
+        )
+        print("Enabled A2A:", name)
+
+    parent = project.agents.get("poc-parent")
+    print("Parent principal ID:", parent.instance_identity.principal_id)</code></pre>
+    <p>This code configures existing agents. It does not create their models, knowledge base, or research tools. It preserves any other protocol configuration already present.</p>
+    <p>After configuration, Foundry serves these URLs for each child:</p>
+    <pre><code>A2A base endpoint:
+&lt;project-endpoint&gt;/agents/&lt;child-name&gt;/endpoint/protocols/a2a
+
+A2A 1.0 agent card:
+&lt;project-endpoint&gt;/agents/&lt;child-name&gt;/endpoint/protocols/a2a/agentCard/v1.0</code></pre>
+    <p>The card URL is discovery metadata. The base endpoint is the tool connection's target. Both require Entra authentication and the caller's appropriate permissions. There is no separate A2A publish step or separate web-server deployment.</p>
+
+    <h3>Step 3 - Give Parent permission on both children</h3>
+    <table>
+      <thead><tr><th>RBAC question</th><th>Answer</th></tr></thead>
+      <tbody>
+        <tr><td>Who receives the role?</td><td><strong>Parent's agent instance identity</strong>, using its principal/object ID.</td></tr>
+        <tr><td>Which role?</td><td><strong>Foundry Agent Consumer</strong> - <code>eed3b665-ab3a-47b6-8f48-c9382fb1dad6</code>.</td></tr>
+        <tr><td>Which scope?</td><td>The individual Researcher agent and the individual Summarizer agent.</td></tr>
+        <tr><td>Do the children receive this role to accept calls?</td><td>No. This assignment authorizes the <strong>calling Parent</strong>.</td></tr>
+      </tbody>
+    </table>
+    <p>Use PowerShell with Azure CLI. Replace all placeholders; the Parent ID is printed by step 2.</p>
+    <pre><code>$SubscriptionId = "&lt;subscription-id&gt;"
+$ParentId = "&lt;parent-principal-id&gt;"
+$ProjectResourceId = "/subscriptions/$SubscriptionId/resourceGroups/&lt;resource-group&gt;/providers/Microsoft.CognitiveServices/accounts/&lt;account&gt;/projects/&lt;project&gt;"
+
+foreach ($Child in @("poc-researcher", "poc-summarizer")) {
+    az role assignment create `
+        --subscription $SubscriptionId `
+        --assignee-object-id $ParentId `
+        --assignee-principal-type ServicePrincipal `
+        --role "eed3b665-ab3a-47b6-8f48-c9382fb1dad6" `
+        --scope "$ProjectResourceId/agents/$Child"
+}</code></pre>
+    <div class="note"><strong>Portal alternative and its scope:</strong> Azure Portal &gt; Foundry account resource &gt; Access control (IAM) &gt; Add role assignment &gt; Foundry Agent Consumer &gt; User, group, or service principal &gt; Parent's agent identity. At the verification date, Microsoft documents portal assignment of this role only at <strong>account scope</strong>. That is broader than two-child access. Use CLI/REST for project- or child-scoped assignments, as our POC does.</div>
+
+    <h3>Step 4 - Create the A2A tools on Parent</h3>
+    <p>Open Parent's Playground in Foundry. In <strong>Tools</strong>, choose <strong>Add</strong> and the <strong>A2A</strong> connection option. In the <strong>Connect the A2A Tool</strong> dialog:</p>
+    <ol>
+      <li>Select <strong>Connect from Foundry</strong>.</li>
+      <li>Supply a connection name, such as <code>poc-a2a-researcher</code>.</li>
+      <li>Supply Researcher's A2A base endpoint from step 2, <strong>not</strong> its agent-card URL.</li>
+      <li>Use <strong>Microsoft Entra Agent Identity</strong> authentication.</li>
+      <li>Connect it, then repeat for Summarizer using its endpoint and <code>poc-a2a-summarizer</code>.</li>
+    </ol>
+    <p>Our verified portal flow did not show an audience input; the saved connection contained <code>https://ai.azure.com</code>. You did not miss a field. In SDK/REST connection configuration, that audience can be supplied explicitly.</p>
+    <p>Foundry discovers the child's card. Use A2A 1.0 for a new integration. Our saved Parent tools have <code>type: a2a</code> and <code>a2a_version: 1.0</code>.</p>
+
+    <h3>Step 5 - Tell Parent when to choose each child</h3>
+    <p>Instructions provide the selection rules; A2A tools provide the executable connections. A beginner-friendly instruction example:</p>
+    <pre><code>You are the Parent Coordinator. Choose specialists from the user's intent.
+The user must not need to name an agent or request a routing sequence.
+
+- Reply to greetings directly.
+- For an AWS or public-repository answer requiring external facts,
+  call Researcher. Do not substitute facts from memory.
+- For a concise explanation of supplied material, call Summarizer only.
+- After detailed research, comparisons, or recommendations, call Summarizer
+  with the original question AND the actual retrieved findings and URLs.
+- A short, clear factual research answer can be returned without Summarizer.
+- Each child has isolated context. It sees only the A2A message you send.
+  Never assume Summarizer can see Researcher's earlier conversation.
+- Return the resulting answer with its source references and caveats.
+- Report tool failures or missing evidence; do not claim a call succeeded.
+- You alone invoke the children; the children do not call each other.</code></pre>
+    <p>Save a new agent version and confirm the endpoint's active version. A saved version and the version receiving endpoint traffic are not necessarily the same when traffic is pinned.</p>
+
+    <h3>Step 6 - Test directly in Foundry Playground</h3>
+    <p>Select Parent and start a fresh chat. No local orchestration script is needed. Try these ordinary questions:</p>
+    <table>
+      <thead><tr><th>Prompt</th><th>Expected selection</th></tr></thead>
+      <tbody>
+        <tr><td>Hello!</td><td>Parent only.</td></tr>
+        <tr><td>Checkout failed for 20 minutes. We rolled back the release, service recovered, and no payments were lost. What should I tell leadership?</td><td>Summarizer only.</td></tr>
+        <tr><td>Our Python functions on AWS Lambda are hard to troubleshoot. How should we monitor errors and performance, and what would aws-powertools/powertools-lambda-python add?</td><td>Researcher, then Summarizer.</td></tr>
+      </tbody>
+    </table>
+    <p>A single Parent request can cause several model and tool calls inside Foundry. For repeated checks, inspect saved evidence before making additional live requests.</p>
+  </section>
+
+  <section id="code">
+    <h2>5. Where this exists in our code</h2>
+    <p>Project folder: <code>C:\Users\dixitaro\FoundryIqMcpPoc</code>. These files are local source/configuration files; they are not Python processes deployed into the Foundry portal.</p>
+    <table>
+      <thead><tr><th>File / function</th><th>What to show the customer</th></tr></thead>
+      <tbody>
+        <tr><td><code>deploy.py</code> &rarr; <code>CHILD_CARDS</code></td><td>The actual capability descriptions configured for both child agent cards.</td></tr>
+        <tr><td><code>deploy.py</code> &rarr; <code>configure_native_delegation()</code></td><td>Enable child protocols/cards, assign Parent's permissions, create authenticated RemoteA2A connections, and construct native A2A tools.</td></tr>
+        <tr><td><code>deploy.py</code> &rarr; <code>Azure.role()</code></td><td>The Azure Resource Manager PUT that creates the persistent RBAC role assignment.</td></tr>
+        <tr><td><code>deploy.py</code> &rarr; <code>configure_agents()</code></td><td>Agent instructions, native tool attachment, saved versions and endpoint version selection.</td></tr>
+        <tr><td><code>demo.py</code> &rarr; <code>ParentClient.run()</code></td><td>One <code>responses.create</code> call referencing Parent only. No child invocation loop or function callback execution.</td></tr>
+        <tr><td><code>demo.py</code> &rarr; <code>native_result()</code></td><td>Reads the service-returned A2A calls/results and their IDs. It does not perform those calls. It explicitly rejects client-side function calls.</td></tr>
+        <tr><td><code>verify.py</code></td><td>Checks native routing and that research source links were passed to and preserved by Summarizer.</td></tr>
+        <tr><td><code>native-verification.json</code></td><td>Saved live service responses, A2A call IDs, arguments, child outputs and final answer for the native implementation.</td></tr>
+      </tbody>
+    </table>
+    <h3>The exact role-assignment call</h3>
+    <pre><code>azure.role(
+    state["project_id"] + "/agents/" + name,
+    parent.instance_identity.principal_id,
+    AGENT_CONSUMER,
+    "ServicePrincipal",
+)</code></pre>
+    <p><strong>Scope:</strong> that child. <strong>Recipient:</strong> Parent's identity. <strong>Role:</strong> Foundry Agent Consumer. The loop applies it once per child. In the verified snapshot this call was at <code>deploy.py:123-124</code>; search by function name if line numbers later change.</p>
+    <h3>Our authenticated connection properties</h3>
+    <pre><code>{
+  "authType": "AgenticIdentityToken",
+  "category": "RemoteA2A",
+  "target": "&lt;child-A2A-base-endpoint&gt;",
+  "audience": "https://ai.azure.com"
+}</code></pre>
+    <p>The native tool references the saved project connection:</p>
+    <pre><code>A2ATool(
+    a2a_version=A2AProtocolVersion.V1_0,
+    project_connection_id=connection.id,
+    send_credentials_for_agent_card=True,
+)</code></pre>
+    <p><strong>Authenticated discovery:</strong> these child card endpoints return 401 to anonymous requests. Send the configured connection credentials when fetching their cards, as well as when invoking the children. Attaching a tool alone does not prove its capabilities were discovered or used.</p>
+    <div class="callout"><strong>Customer explanation:</strong> "Our setup script configures endpoints, identity-based connections and permissions once. At runtime, Parent decides which specialist to use, and Foundry executes the A2A calls. The Python console is only a client."</div>
+  </section>
+
+  <section id="proof">
+    <h2>6. Show the customer evidence, not just labels</h2>
+    <ol>
+      <li><strong>Show the saved Parent definition:</strong> Foundry &gt; project <code>iq-mcp-poc</code> &gt; <code>poc-parent</code>. In the verified snapshot, version <strong>6</strong> contains two A2A tools, not client-side function tools.</li>
+      <li><strong>Explain the decision basis:</strong> show Parent's instructions and the child capability descriptions. Describe the observable routing policy, not hidden model reasoning.</li>
+      <li><strong>Show the connections:</strong> <code>poc-a2a-researcher</code> and <code>poc-a2a-summarizer</code>, their targets, and Microsoft Entra Agent Identity authentication.</li>
+      <li><strong>Ask a normal question in Parent's Playground:</strong> this removes the local console from the demonstration entirely.</li>
+      <li><strong>Inspect the actual calls and results:</strong> use the service response and available traces. Match call IDs, inputs and outputs. In particular, show that Summarizer's input contains Researcher's findings.</li>
+      <li><strong>Show grounding separately:</strong> Researcher's <code>knowledge_base_retrieve</code> tool call demonstrates Foundry IQ retrieval. Retrieval activity/results identify AWS Knowledge or DeepWiki coverage. The existence of a source connection alone does not prove it ran for a particular request.</li>
+    </ol>
+    <div class="note"><strong>Proof boundary:</strong> enabling Application Insights does not by itself prove a complete, connected distributed trace or that every downstream MCP hop appears as a separate span. Inspect the records actually emitted. Console routing labels and a fluent answer alone are not end-to-end proof.</div>
+    <h3>Verified native request snapshot</h3>
+    <p>This is historical evidence from 22 November 2026, not a promise of future service health. The request completed with native Researcher and Summarizer calls and a source-preserving handoff.</p>
+    <table>
+      <tbody>
+        <tr><th>Parent response ID</th><td><code>resp_00d52fd410e77a63006b0279d88eb081938202382b94970bb6</code></td></tr>
+        <tr><th>Researcher call ID</th><td><code>call_160fa1dd15a54711976c949905ca660a</code></td></tr>
+        <tr><th>Summarizer call ID</th><td><code>call_654b86599e424f6da0218aced630fe42</code></td></tr>
+        <tr><th>Saved evidence</th><td><code>native-verification.json</code> &rarr; <code>cases.autonomous_research</code></td></tr>
+      </tbody>
+    </table>
+    <p>Some returned service response items in this verified integration used the event names <code>a2a_preview_call</code> and <code>a2a_preview_call_output</code>, despite the saved tool configuration being <code>a2a</code> with protocol <code>1.0</code>. Do not infer the configured protocol only from an output-item label; inspect the saved definition and advertised card interfaces.</p>
+
+    <h3>Application Insights query</h3>
+    <p>Open Azure Portal &gt; Application Insights <code>iqpoc-insights-40c8a16a</code> &gt; Logs. The same query is stored in <code>Trace-Query.kql</code>. Change the time range to the request you actually demonstrated.</p>
+    <pre><code>union dependencies, requests
+| where timestamp &gt; ago(24h)
+| extend agent = tostring(customDimensions["gen_ai.agent.name"]),
+    tool = tostring(customDimensions["gen_ai.tool.name"]),
+    responseId = tostring(customDimensions["gen_ai.response.id"])
+| where agent in ("poc-parent", "poc-researcher", "poc-summarizer")
+| project timestamp, agent, name, tool, responseId,
+    operation_Id, operation_ParentId, id, success
+| order by timestamp asc
+| take 200</code></pre>
+    <p>Use response IDs where emitted, and <code>operation_Id</code>/<code>operation_ParentId</code> for spans that share trace context. Empty results can mean a wrong time range, wrong Insights resource, ingestion delay, different telemetry fields, or missing instrumentation. They are not evidence that no A2A call happened.</p>
+    <p>Historical logs and saved service responses can expire or be overwritten. Preserve this HTML together with a dated copy of the JSON evidence if you need an archive. The POC workspace was configured with 30-day retention; do not assume November traces will still be present three months later.</p>
+
+    <h3>Commands for this existing POC</h3>
+    <p>Optional console client; Foundry still executes the children:</p>
+    <pre><code>cd C:\Users\dixitaro\FoundryIqMcpPoc
+.\Run-Demo.ps1</code></pre>
+    <p>Reuse matching-version saved native research evidence rather than making an unnecessary live model request:</p>
+    <pre><code>python verify.py --case autonomous_research --resume</code></pre>
+    <p class="muted">The verification command still checks Azure configuration. If matching saved evidence is unavailable, it can perform a fresh live request. The HTML itself makes no Azure or model calls.</p>
+  </section>
+
+  <section id="troubleshooting">
+    <h2>7. Common questions and troubleshooting</h2>
+    <details open><summary>Do I deploy deploy.py into Foundry?</summary><p>No. Run it as a setup/configuration script. Its API calls persist agent definitions, endpoints, connections and RBAC in Azure. The script does not need to keep running. Rerun configuration only when you intend to change it.</p></details>
+    <details open><summary>Why do I need both instructions and tools?</summary><p>Instructions explain <strong>when and why</strong> to delegate. A2A tools provide the executable endpoint connections. Instructions alone do not connect agents, and a connection alone does not define the desired selection policy.</p></details>
+    <details open><summary>Why is Summarizer saying no findings were supplied?</summary><p>Each child's context is isolated. Parent must place the actual research findings and source references inside Summarizer's A2A message. A message saying only "summarize the findings" is not sufficient.</p></details>
+    <details open><summary>I created a portal connection, but the call is unauthorized.</summary><p>Check that incoming A2A is enabled on the target, the base endpoint is correct, the connection uses the intended identity, and that <strong>that calling identity</strong> has Foundry Agent Consumer permission on the target scope. Allow time for role propagation. Do not fix it by exposing the agent anonymously.</p></details>
+    <details open><summary>I cannot find an audience field in the portal.</summary><p>Our verified <strong>Connect from Foundry</strong> dialog did not expose one. It stored <code>https://ai.azure.com</code> automatically with agent identity authentication. This is distinct from API configuration where audience is explicit.</p></details>
+    <details open><summary>Is exposing an A2A endpoint the same as making the agent public to everyone?</summary><p>No. An endpoint exists, but access is protected by Entra authentication and authorization. Our current POC is network-reachable through public service endpoints; it does not allow anonymous agent invocation.</p></details>
+    <details open><summary>Does Parent always invoke both children?</summary><p>No. Parent selects from intent and the returned evidence under its instructions. A greeting needs neither child. A supplied-text update needs only Summarizer. Detailed external research commonly needs Researcher followed by Summarizer.</p></details>
+    <details open><summary>Can I do all setup in the portal?</summary><p>Not in the verified experience. You can create agents and attach A2A connections there. Incoming A2A protocol/card configuration requires SDK/REST. Narrow project/child-scoped Foundry Agent Consumer assignments require CLI/REST; portal assignment is documented at account scope.</p></details>
+  </section>
+
+  <section id="reference">
+    <h2>8. Reference when you return to this later</h2>
+    <p><strong>Snapshot date: 22 November 2026.</strong> Portal labels, supported SDK versions, authentication UI and API capabilities can change. Use the official references below before rebuilding; do not assume a historical POC is still deployed or healthy.</p>
+    <table>
+      <thead><tr><th>Item</th><th>Verified POC value</th></tr></thead>
+      <tbody>
+        <tr><td>Resource group</td><td><code>rg-foundry-iq-mcp-poc</code></td></tr>
+        <tr><td>Foundry account / project</td><td><code>iqpoc-40c8a16a</code> / <code>iq-mcp-poc</code></td></tr>
+        <tr><td>Agent versions</td><td>Parent <strong>6</strong>; Researcher <strong>3</strong>; Summarizer <strong>2</strong>.</td></tr>
+        <tr><td>Project endpoint</td><td><code>https://iqpoc-40c8a16a.services.ai.azure.com/api/projects/iq-mcp-poc</code></td></tr>
+        <tr><td>Researcher A2A connection</td><td><code>poc-a2a-researcher</code> &rarr; project endpoint + <code>/agents/poc-researcher/endpoint/protocols/a2a</code></td></tr>
+        <tr><td>Summarizer A2A connection</td><td><code>poc-a2a-summarizer</code> &rarr; project endpoint + <code>/agents/poc-summarizer/endpoint/protocols/a2a</code></td></tr>
+        <tr><td>Knowledge base / Search</td><td><code>public-mcp-knowledge</code> / <code>iqpoc-search-40c8a16a</code></td></tr>
+        <tr><td>Application Insights</td><td><code>iqpoc-insights-40c8a16a</code></td></tr>
+        <tr><td>Tested Python packages</td><td><code>azure-ai-projects 2.6.0</code>, <code>azure-identity 1.25.3</code>, <code>openai 3.6.0</code>. See <code>requirements.txt</code> for the POC's exact dependency list.</td></tr>
+      </tbody>
+    </table>
+    <h3>Before your next customer demonstration</h3>
+    <ol>
+      <li>Confirm the project/resources and model still exist and your sign-in targets the intended subscription.</li>
+      <li>Check Parent's selected version, its two A2A tools, child endpoints/cards, and Parent's RBAC assignments.</li>
+      <li>Check that Foundry IQ and the required public MCP source are reachable.</li>
+      <li>Review archived evidence first; make only the live requests needed for the demonstration.</li>
+      <li>Use new response/call IDs to describe a new request. Clearly label archived records as historical.</li>
+    </ol>
+    <h3>Official documentation</h3>
+    <ul>
+      <li><a href="https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/enable-agent-to-agent-endpoint">Enable incoming A2A and configure agent cards</a></li>
+      <li><a href="https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/tools/agent-to-agent">Connect an A2A tool to a Foundry agent</a></li>
+      <li><a href="https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/agent-to-agent-authentication">A2A authentication methods</a></li>
+      <li><a href="https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/agent-identity">Agent identity concepts</a></li>
+      <li><a href="https://learn.microsoft.com/en-us/azure/foundry/concepts/rbac-foundry#manage-role-assignments">Foundry RBAC and portal assignment limitations</a></li>
+      <li><a href="https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/configure-agent">Agent endpoints, protocols and active versions</a></li>
+    </ul>
+  </section>
+  <footer>Standalone reference for the Foundry IQ + native A2A POC. Save this file with your project materials; use the browser's Print command to export a PDF. No credentials, access tokens or API keys are embedded.</footer>
+</main>
+</body>
+</html>

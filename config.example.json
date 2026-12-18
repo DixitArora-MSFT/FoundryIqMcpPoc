@@ -1,0 +1,27 @@
+{
+  "subscription_id": "<your-subscription-id>",
+  "tenant_id": "<your-tenant-id>",
+  "resource_group": "rg-foundry-iq-mcp-poc",
+  "location": "eastus2",
+  "search_location": "centralindia",
+  "project_name": "iq-mcp-poc",
+  "model": "gpt-5.4-mini",
+  "model_version": "2026-03-17",
+  "model_capacity": 30,
+  "knowledge_base": "public-mcp-knowledge",
+  "search_api_version": "2026-08-01-preview",
+  "sources": [
+    {
+      "name": "aws-knowledge",
+      "url": "https://knowledge-mcp.global.api.aws",
+      "tool": "aws___search_documentation",
+      "description": "Search official AWS documentation for AWS services, serverless, Bedrock, and cloud architecture."
+    },
+    {
+      "name": "deepwiki",
+      "url": "https://mcp.deepwiki.com/mcp",
+      "tool": "read_wiki_contents",
+      "description": "Read public open-source repository documentation. Requires an owner/repository identifier, such as aws-powertools/powertools-lambda-python. Never send private repository content."
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+union dependencies, requests
+| where timestamp > ago(24h)
+| extend agent = tostring(customDimensions["gen_ai.agent.name"]),
+    tool = tostring(customDimensions["gen_ai.tool.name"]),
+    responseId = tostring(customDimensions["gen_ai.response.id"])
+| where agent in ("poc-parent", "poc-researcher", "poc-summarizer")
+| project timestamp, agent, name, tool, responseId, operation_Id, operation_ParentId, id, success,
+    toolResult = tostring(customDimensions["gen_ai.tool.call.result"])
+| order by timestamp asc
+| take 200
